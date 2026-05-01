@@ -1,0 +1,1363 @@
+import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { initializeApp } from 'firebase/app';
+import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged, signOut } from 'firebase/auth';
+import { getFirestore, doc, setDoc, onSnapshot } from 'firebase/firestore';
+import { 
+  Users, 
+  ClipboardCheck, 
+  GraduationCap, 
+  LayoutDashboard, 
+  UserPlus, 
+  Trophy,
+  Settings,
+  Plus,
+  Trash2,
+  BookOpen,
+  CheckCircle2,
+  ChevronLeft,
+  LayoutGrid,
+  ArrowRight,
+  Menu,
+  PlusCircle,
+  BookMarked,
+  Save,
+  RotateCcw,
+  AlertTriangle,
+  Calendar as CalendarIcon,
+  CalendarDays,
+  StickyNote,
+  PenTool,
+  Clock,
+  Shuffle,
+  Link as LinkIcon,
+  FileText,
+  MonitorPlay,
+  UploadCloud,
+  Globe,
+  X,
+  LogOut,
+  Lock,
+  Mail
+} from 'lucide-react';
+
+// --- Firebase Initialization ---
+let app, auth, db, appId = 'default-app-id';
+try {
+  if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+    const firebaseConfig = JSON.parse(__firebase_config);
+    if (Object.keys(firebaseConfig).length > 0) {
+      app = initializeApp(firebaseConfig);
+      auth = getAuth(app);
+      db = getFirestore(app);
+    }
+  }
+  if (typeof __app_id !== 'undefined' && __app_id) {
+    appId = __app_id;
+  }
+} catch (e) {
+  console.error("Firebase init error", e);
+}
+
+// --- Kamus Bahasa ---
+const translations = {
+  id: {
+    loginTitle: 'Masuk ke GuruPro',
+    loginSub: 'Silakan masuk untuk mengakses dashboard mengajar Anda.',
+    email: 'Alamat Email',
+    password: 'Kata Sandi',
+    signInBtn: 'Masuk Sekarang',
+    loggingIn: 'Memproses...',
+    logout: 'Keluar',
+    portalTitle: 'Portal Guru',
+    portalSub: 'Sistem Manajemen Kelas Terpadu',
+    newClassMsg: 'Nama Kelas Baru...',
+    addBtn: 'Tambah',
+    openClass: 'Buka Kelas',
+    students: 'Siswa',
+    subjects: 'Mapel',
+    backToPortal: 'Kembali ke Portal',
+    dashboard: 'Ringkasan',
+    schedule: 'Jadwal Mengajar',
+    materials: 'Materi & Nilai',
+    attendance: 'Absensi Siswa',
+    studentList: 'Daftar Siswa',
+    teamGen: 'Team Generator',
+    settings: 'Pengaturan',
+    totalStudents: 'Siswa Terdaftar',
+    activeSubjects: 'Mata Pelajaran',
+    presentToday: 'Siswa Hadir Hari Ini',
+    quickAgenda: 'Agenda Cepat',
+    scheduleDesc: 'Atur jam pelajaran dan ketik aktivitas dari Senin hingga Jumat.',
+    time: 'Waktu',
+    days: ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'],
+    addTimeRow: 'Tambah Jam',
+    addStudent: 'Pendaftaran Siswa Baru',
+    saveData: 'Simpan Data',
+    studentName: 'Nama Lengkap Siswa...',
+    studentDB: 'Daftar Induk Siswa',
+    emptyDB: 'Basis data kosong',
+    addSubject: 'Tambah Mapel',
+    subjectName: 'Contoh: Fisika, Biologi...',
+    openJournal: 'Buka Jurnal & Penilaian',
+    journal: 'Catatan Jurnal Materi',
+    materialsDocs: 'Bahan Ajar & Dokumen',
+    uploadFile: 'Pilih File (Sesi Lokal)',
+    noFile: 'Belum ada file terpilih',
+    uploadBtn: 'Tautkan',
+    grades: 'Rekapitulasi Nilai Akademik',
+    addColumn: 'Tambah Kolom',
+    dailyAttendance: 'Kehadiran Harian',
+    teamSize: 'Jumlah Siswa Per Tim',
+    generateTeam: 'Acak Kelompok',
+    classInfo: 'Informasi Kelas',
+    room: 'Gedung / Ruangan',
+    dangerZone: 'Area Berbahaya',
+    resetAtt: 'Reset Seluruh Absensi Kelas',
+    language: 'Bahasa Antarmuka'
+  },
+  en: {
+    loginTitle: 'Sign in to GuruPro',
+    loginSub: 'Please sign in to access your teaching dashboard.',
+    email: 'Email Address',
+    password: 'Password',
+    signInBtn: 'Sign In',
+    loggingIn: 'Processing...',
+    logout: 'Sign Out',
+    portalTitle: 'Teacher Portal',
+    portalSub: 'Integrated Class Management System',
+    newClassMsg: 'New Class Name...',
+    addBtn: 'Add',
+    openClass: 'Open Class',
+    students: 'Students',
+    subjects: 'Subjects',
+    backToPortal: 'Back to Portal',
+    dashboard: 'Overview',
+    schedule: 'Teaching Schedule',
+    materials: 'Materials & Grades',
+    attendance: 'Attendance',
+    studentList: 'Student List',
+    teamGen: 'Team Generator',
+    settings: 'Settings',
+    totalStudents: 'Enrolled Students',
+    activeSubjects: 'Active Subjects',
+    presentToday: 'Present Today',
+    quickAgenda: 'Quick Agenda',
+    scheduleDesc: 'Manage timeslots and fill out activities from Monday to Friday.',
+    time: 'Time',
+    days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+    addTimeRow: 'Add Time',
+    addStudent: 'New Student Registration',
+    saveData: 'Save Data',
+    studentName: 'Student Full Name...',
+    studentDB: 'Master Student List',
+    emptyDB: 'Database is empty',
+    addSubject: 'Add Subject',
+    subjectName: 'E.g., Physics, Biology...',
+    openJournal: 'Open Journal & Grades',
+    journal: 'Subject Journal Notes',
+    materialsDocs: 'Learning Materials & Docs',
+    uploadFile: 'Select File (Local Session)',
+    noFile: 'No file selected',
+    uploadBtn: 'Link',
+    grades: 'Academic Grade Recap',
+    addColumn: 'Add Column',
+    dailyAttendance: 'Daily Attendance',
+    teamSize: 'Students Per Team',
+    generateTeam: 'Generate Teams',
+    classInfo: 'Class Information',
+    room: 'Building / Room',
+    dangerZone: 'Danger Zone',
+    resetAtt: 'Reset All Class Attendance',
+    language: 'Interface Language'
+  }
+};
+
+// --- Inisialisasi Data Default ---
+const DEFAULT_TIMESLOTS = [
+  { id: 't1', label: '07:00 - 08:00' },
+  { id: 't2', label: '08:00 - 09:00' },
+  { id: 't3', label: '09:00 - 09:30' },
+  { id: 't4', label: '09:30 - 10:30' },
+  { id: 't5', label: '10:30 - 11:30' },
+  { id: 't6', label: '11:30 - 12:00' },
+  { id: 't7', label: '12:00 - 13:00' },
+];
+
+const DEFAULT_GRADE_CATS = [
+  { id: 'g1', label: 'DT1' },
+  { id: 'g2', label: 'DT2' },
+  { id: 'g3', label: 'DT3' },
+  { id: 'g4', label: 'PROJECT' },
+  { id: 'g5', label: 'PT' },
+  { id: 'g6', label: 'FINAL TEST' }
+];
+
+const initialData = {
+  classes: [
+    { id: 'c1', name: '9A', room: 'Gedung Utama - Lt 2' }
+  ],
+  students: {
+    'c1': [
+      { id: 's1', name: 'Budi Santoso', gender: 'L' },
+      { id: 's2', name: 'Siti Aminah', gender: 'P' },
+      { id: 's3', name: 'Rahmat Hidayat', gender: 'L' },
+    ]
+  },
+  subjects: {
+    'c1': ['Matematika', 'Ilmu Pengetahuan Alam', 'Bahasa Indonesia']
+  },
+  timeslots: {
+    'c1': [...DEFAULT_TIMESLOTS]
+  },
+  gradeCategories: {
+    'c1': [...DEFAULT_GRADE_CATS]
+  },
+  attendance: {},
+  subjectNotes: {},
+  materials: {},
+  scores: {},
+  schedule: {}
+};
+
+export default function App() {
+  const [lang, setLang] = useState('id'); 
+  const t = translations[lang];
+
+  // --- Auth & DB State ---
+  const [user, setUser] = useState(null);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [isDataLoaded, setIsDataLoaded] = useState(false);
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPass, setLoginPass] = useState('');
+
+  // --- Navigasi State ---
+  const [selectedClassId, setSelectedClassId] = useState(null); 
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeSubjectDetail, setActiveSubjectDetail] = useState(null); 
+  
+  // --- Data State ---
+  const [classes, setClasses] = useState([]);
+  const [allStudents, setAllStudents] = useState({});
+  const [allSubjects, setAllSubjects] = useState({});
+  const [classTimeslots, setClassTimeslots] = useState({});
+  const [classGradeCats, setClassGradeCats] = useState({});
+  const [attendance, setAttendance] = useState({}); 
+  const [subjectNotes, setSubjectNotes] = useState({}); 
+  const [materials, setMaterials] = useState({}); 
+  const [scores, setScores] = useState({}); 
+  const [schedule, setSchedule] = useState({}); 
+  
+  // --- UI State ---
+  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [teams, setTeams] = useState([]);
+  const [newClassName, setNewClassName] = useState('');
+  const [newStudentName, setNewStudentName] = useState('');
+  const [newSubjectName, setNewSubjectName] = useState('');
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [notification, setNotification] = useState(null);
+  const [teamSize, setTeamSize] = useState(3);
+
+  // File Upload State
+  const fileInputRef = useRef(null);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [matTitle, setMatTitle] = useState('');
+
+  // Settings State
+  const [editClassName, setEditClassName] = useState('');
+  const [editRoomName, setEditRoomName] = useState('');
+
+  // --- Auth Effects ---
+  useEffect(() => {
+    if(!auth) return;
+    const unsubscribe = onAuthStateChanged(auth, (u) => {
+      setUser(u);
+      if(!u) setIsDataLoaded(false);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    if (!db) {
+      // Mode Lokal (Fallback jika tidak ada Firebase Config seperti di Github Pages)
+      setClasses(initialData.classes);
+      setAllStudents(initialData.students);
+      setAllSubjects(initialData.subjects);
+      setClassTimeslots(initialData.timeslots);
+      setClassGradeCats(initialData.gradeCategories);
+      setAttendance(initialData.attendance);
+      setSubjectNotes(initialData.subjectNotes);
+      setMaterials(initialData.materials);
+      setScores(initialData.scores);
+      setSchedule(initialData.schedule);
+      setIsDataLoaded(true);
+      return;
+    }
+
+    const docRef = doc(db, 'artifacts', appId, 'users', user.uid, 'dashboardData', 'main');
+    const unsub = onSnapshot(docRef, (docSnap) => {
+      if (docSnap.exists()) {
+        const data = docSnap.data();
+        setClasses(data.classes || []);
+        setAllStudents(data.students || {});
+        setAllSubjects(data.subjects || {});
+        setClassTimeslots(data.timeslots || {});
+        setClassGradeCats(data.gradeCategories || {});
+        setAttendance(data.attendance || {});
+        setSubjectNotes(data.subjectNotes || {});
+        setMaterials(data.materials || {});
+        setScores(data.scores || {});
+        setSchedule(data.schedule || {});
+      } else {
+        setDoc(docRef, initialData); // Initialize DB on first login
+      }
+      setIsDataLoaded(true);
+    }, (err) => {
+      console.error(err);
+    });
+    return () => unsub();
+  }, [user]);
+
+  const saveStateToDb = async (partialState) => {
+    if(!user || !db) return;
+    try {
+      const docRef = doc(db, 'artifacts', appId, 'users', user.uid, 'dashboardData', 'main');
+      await setDoc(docRef, partialState, { merge: true });
+    } catch (e) { console.error(e); }
+  };
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setIsLoggingIn(true);
+    try {
+      if (auth) {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } else {
+        // Fallback Simulasi Login untuk Github Pages (Mode Lokal)
+        await new Promise(resolve => setTimeout(resolve, 800));
+        setUser({ uid: 'local-user', isAnonymous: true });
+      }
+    } catch (error) {
+      showToast("Login gagal", "error");
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    if (auth) {
+      await signOut(auth);
+    } else {
+      setUser(null);
+      setIsDataLoaded(false);
+    }
+  };
+
+  const showToast = (message) => {
+    setNotification(message);
+    setTimeout(() => setNotification(null), 3000);
+  };
+
+  // --- Handlers: Portal Kelas ---
+  const handleAddClass = () => {
+    if (!newClassName.trim()) return;
+    const newId = `c${Date.now()}`;
+    
+    const newClasses = [...classes, { id: newId, name: newClassName, room: '-' }];
+    const newStudents = { ...allStudents, [newId]: [] };
+    const newSubjects = { ...allSubjects, [newId]: ['General'] };
+    const newTimeslots = { ...classTimeslots, [newId]: [...DEFAULT_TIMESLOTS] };
+    const newGradeCats = { ...classGradeCats, [newId]: [...DEFAULT_GRADE_CATS] };
+    
+    setClasses(newClasses); setAllStudents(newStudents); setAllSubjects(newSubjects);
+    setClassTimeslots(newTimeslots); setClassGradeCats(newGradeCats);
+    
+    saveStateToDb({ classes: newClasses, students: newStudents, subjects: newSubjects, timeslots: newTimeslots, gradeCategories: newGradeCats });
+    
+    setNewClassName('');
+    showToast(lang === 'id' ? `Kelas ${newClassName} berhasil dibuat!` : `Class ${newClassName} created!`);
+  };
+
+  const handleDeleteClass = (id, e) => {
+    e.stopPropagation();
+    const newClasses = classes.filter(c => c.id !== id);
+    setClasses(newClasses);
+    saveStateToDb({ classes: newClasses });
+  };
+
+  const handleEnterClass = (cls) => {
+    setSelectedClassId(cls.id);
+    setEditClassName(cls.name);
+    setEditRoomName(cls.room);
+    setActiveTab('dashboard');
+    setActiveSubjectDetail(null);
+    setTeams([]); 
+  };
+
+  // --- Handlers: Di Dalam Kelas ---
+  const handleAddStudent = () => {
+    if (!newStudentName.trim()) return;
+    const newS = { id: `s${Date.now()}`, name: newStudentName, gender: 'L' };
+    const updated = { ...allStudents, [selectedClassId]: [...(allStudents[selectedClassId] || []), newS] };
+    setAllStudents(updated);
+    saveStateToDb({ students: updated });
+    setNewStudentName('');
+    showToast(lang === 'id' ? "Siswa ditambahkan" : "Student added");
+  };
+
+  const handleDeleteStudent = (studentId) => {
+    const updated = { ...allStudents, [selectedClassId]: allStudents[selectedClassId].filter(s => s.id !== studentId) };
+    setAllStudents(updated);
+    saveStateToDb({ students: updated });
+    showToast(lang === 'id' ? "Siswa berhasil dihapus" : "Student deleted");
+  };
+
+  const handleAddSubject = () => {
+    if (!newSubjectName.trim()) return;
+    const currentMapels = allSubjects[selectedClassId] || [];
+    if (!currentMapels.includes(newSubjectName)) {
+      const updated = { ...allSubjects, [selectedClassId]: [...currentMapels, newSubjectName] };
+      setAllSubjects(updated);
+      saveStateToDb({ subjects: updated });
+    }
+    setNewSubjectName('');
+  };
+
+  const handleDeleteSubject = (subjectName, e) => {
+    e.stopPropagation();
+    const updated = { ...allSubjects, [selectedClassId]: allSubjects[selectedClassId].filter(s => s !== subjectName) };
+    setAllSubjects(updated);
+    saveStateToDb({ subjects: updated });
+  };
+
+  // --- Handlers: Jadwal Interaktif ---
+  const handleScheduleChange = (slotId, day, text) => {
+    const key = `${selectedClassId}-sch-${slotId}-${day}`;
+    const updated = { ...schedule, [key]: text };
+    setSchedule(updated);
+    saveStateToDb({ schedule: updated });
+  };
+
+  const handleTimeslotChange = (slotId, newLabel) => {
+    const newSlots = (classTimeslots[selectedClassId] || []).map(s => s.id === slotId ? { ...s, label: newLabel } : s);
+    const updated = { ...classTimeslots, [selectedClassId]: newSlots };
+    setClassTimeslots(updated);
+    saveStateToDb({ timeslots: updated });
+  };
+
+  const handleAddTimeslot = () => {
+    const newId = `t${Date.now()}`;
+    const newSlots = [...(classTimeslots[selectedClassId] || []), { id: newId, label: '00:00 - 00:00' }];
+    const updated = { ...classTimeslots, [selectedClassId]: newSlots };
+    setClassTimeslots(updated);
+    saveStateToDb({ timeslots: updated });
+  };
+
+  const handleRemoveTimeslot = (slotId) => {
+    const newSlots = (classTimeslots[selectedClassId] || []).filter(s => s.id !== slotId);
+    const updated = { ...classTimeslots, [selectedClassId]: newSlots };
+    setClassTimeslots(updated);
+    saveStateToDb({ timeslots: updated });
+  };
+
+  // --- Handlers: Nilai Interaktif ---
+  const handleScoreChange = (studentId, categoryId, value) => {
+    const key = `${selectedClassId}-score-${activeSubjectDetail}-${studentId}-${categoryId}`;
+    const updated = { ...scores, [key]: value };
+    setScores(updated);
+    saveStateToDb({ scores: updated });
+  };
+
+  const getScore = (studentId, categoryId) => {
+    return scores[`${selectedClassId}-score-${activeSubjectDetail}-${studentId}-${categoryId}`] || '';
+  };
+
+  const handleGradeCatChange = (catId, newLabel) => {
+    const newCats = (classGradeCats[selectedClassId] || []).map(c => c.id === catId ? { ...c, label: newLabel } : c);
+    const updated = { ...classGradeCats, [selectedClassId]: newCats };
+    setClassGradeCats(updated);
+    saveStateToDb({ gradeCategories: updated });
+  };
+
+  const handleAddGradeCat = () => {
+    const newId = `g${Date.now()}`;
+    const newCats = [...(classGradeCats[selectedClassId] || []), { id: newId, label: 'NEW' }];
+    const updated = { ...classGradeCats, [selectedClassId]: newCats };
+    setClassGradeCats(updated);
+    saveStateToDb({ gradeCategories: updated });
+  };
+
+  const handleRemoveGradeCat = (catId) => {
+    const newCats = (classGradeCats[selectedClassId] || []).filter(c => c.id !== catId);
+    const updated = { ...classGradeCats, [selectedClassId]: newCats };
+    setClassGradeCats(updated);
+    saveStateToDb({ gradeCategories: updated });
+  };
+
+  // --- Handlers: Bahan Ajar ---
+  const handleFileChange = (e) => {
+    if (e.target.files && e.target.files[0]) {
+      setSelectedFile(e.target.files[0]);
+      if (!matTitle) setMatTitle(e.target.files[0].name);
+    }
+  };
+
+  const handleAddMaterial = () => {
+    if(!matTitle.trim() || !selectedFile) {
+       showToast(lang === 'id' ? "Mohon isi judul dan pilih file" : "Please enter title and select file");
+       return;
+    }
+    const key = `${selectedClassId}-${activeSubjectDetail}`;
+    const fileUrl = URL.createObjectURL(selectedFile); // Session URL
+    let type = 'file';
+    if(selectedFile.type.includes('video')) type = 'video';
+    else if(selectedFile.type.includes('pdf') || selectedFile.type.includes('word') || selectedFile.type.includes('document')) type = 'doc';
+
+    const newMat = { id: Date.now().toString(), title: matTitle, fileName: selectedFile.name, url: fileUrl, type: type };
+    const updated = { ...materials, [key]: [...(materials[key] || []), newMat] };
+    
+    setMaterials(updated);
+    saveStateToDb({ materials: updated });
+    
+    setMatTitle(''); 
+    setSelectedFile(null);
+    if(fileInputRef.current) fileInputRef.current.value = '';
+    showToast(lang === 'id' ? "Bahan ajar ditambahkan" : "Material added");
+  };
+
+  const handleDeleteMaterial = (matId) => {
+    const key = `${selectedClassId}-${activeSubjectDetail}`;
+    const updated = { ...materials, [key]: materials[key].filter(m => m.id !== matId) };
+    setMaterials(updated);
+    saveStateToDb({ materials: updated });
+  };
+
+  // --- Handlers: Absensi, Team Gen, Settings ---
+  const handleSetAttendance = (studentId, status) => {
+    const key = `${selectedClassId}-${selectedDate}-${studentId}`;
+    const updated = { ...attendance, [key]: status };
+    setAttendance(updated);
+    saveStateToDb({ attendance: updated });
+  };
+
+  const getAttendanceStatus = (studentId) => attendance[`${selectedClassId}-${selectedDate}-${studentId}`] || null;
+
+  const handleGenerateTeams = () => {
+    const students = allStudents[selectedClassId] || [];
+    if(students.length === 0) {
+      showToast(lang === 'id' ? "Tidak ada siswa untuk diacak" : "No students to generate teams");
+      return;
+    }
+    const shuffled = [...students].sort(() => Math.random() - 0.5);
+    const newTeams = [];
+    for (let i = 0; i < shuffled.length; i += teamSize) {
+      newTeams.push(shuffled.slice(i, i + teamSize));
+    }
+    setTeams(newTeams);
+    showToast(lang === 'id' ? `Berhasil membentuk ${newTeams.length} tim!` : `Generated ${newTeams.length} teams!`);
+  };
+
+  const handleNoteChange = (text) => {
+    const key = `${selectedClassId}-${activeSubjectDetail}`;
+    const updated = { ...subjectNotes, [key]: text };
+    setSubjectNotes(updated);
+    saveStateToDb({ subjectNotes: updated });
+  };
+
+  const handleSaveSettings = () => {
+    if (!editClassName.trim()) {
+      showToast(lang === 'id' ? "Nama kelas tidak boleh kosong" : "Class name cannot be empty");
+      return;
+    }
+    const updated = classes.map(c => c.id === selectedClassId ? { ...c, name: editClassName, room: editRoomName } : c);
+    setClasses(updated);
+    saveStateToDb({ classes: updated });
+    showToast(lang === 'id' ? "Pengaturan kelas disimpan!" : "Class settings saved!");
+  };
+
+  // --- Computed ---
+  const currentClass = classes.find(c => c.id === selectedClassId);
+  const currentStudents = allStudents[selectedClassId] || [];
+  const currentSubjects = allSubjects[selectedClassId] || [];
+  const currentMaterials = materials[`${selectedClassId}-${activeSubjectDetail}`] || [];
+  const currentTimeslots = classTimeslots[selectedClassId] || [];
+  const currentGradeCats = classGradeCats[selectedClassId] || [];
+
+  const attendanceStats = useMemo(() => {
+    const dailyData = currentStudents.map(s => getAttendanceStatus(s.id));
+    return {
+      hadir: dailyData.filter(s => s === 'Hadir').length,
+      izin: dailyData.filter(s => s === 'Izin' || s === 'Sakit').length,
+      alpa: dailyData.filter(s => s === 'Alpa').length,
+    };
+  }, [attendance, selectedDate, currentStudents]);
+
+  // --- LOGIN VIEW ---
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-slate-100 flex items-center justify-center font-sans p-6">
+        <div className="bg-white p-10 rounded-[2.5rem] shadow-2xl max-w-md w-full border border-slate-200 text-center relative overflow-hidden">
+          <div className="absolute -top-10 -right-10 w-40 h-40 bg-indigo-500 rounded-full blur-3xl opacity-20"></div>
+          
+          <div className="w-20 h-20 bg-indigo-600 text-white rounded-3xl flex items-center justify-center mx-auto mb-8 shadow-xl shadow-indigo-200">
+            <GraduationCap size={48} />
+          </div>
+          <h1 className="text-3xl font-black text-slate-900 mb-2">{t.loginTitle}</h1>
+          <p className="text-slate-500 font-medium mb-8 text-sm">{t.loginSub}</p>
+          
+          <form onSubmit={handleLogin} className="space-y-5 text-left relative z-10">
+            <div>
+               <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">{t.email}</label>
+               <div className="relative">
+                 <Mail size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+                 <input type="email" required className="w-full bg-slate-50 border border-slate-200 rounded-2xl pl-12 pr-4 py-4 font-bold text-slate-800 focus:bg-white focus:border-indigo-500 outline-none transition-all" placeholder="guru@sekolah.com" value={loginEmail} onChange={e=>setLoginEmail(e.target.value)} />
+               </div>
+            </div>
+            <div>
+               <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">{t.password}</label>
+               <div className="relative">
+                 <Lock size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+                 <input type="password" required className="w-full bg-slate-50 border border-slate-200 rounded-2xl pl-12 pr-4 py-4 font-bold text-slate-800 focus:bg-white focus:border-indigo-500 outline-none transition-all" placeholder="••••••••" value={loginPass} onChange={e=>setLoginPass(e.target.value)} />
+               </div>
+            </div>
+            <button type="submit" disabled={isLoggingIn} className="w-full bg-indigo-600 text-white py-4 rounded-2xl font-black hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-200 mt-4 disabled:opacity-50">
+              {isLoggingIn ? t.loggingIn : t.signInBtn}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // --- LOADING VIEW ---
+  if (!isDataLoaded) {
+    return <div className="min-h-screen flex items-center justify-center bg-slate-100 font-black text-indigo-600 animate-pulse text-xl">Memuat Database...</div>;
+  }
+
+  // --- PORTAL VIEW ---
+  if (!selectedClassId) {
+    return (
+      <div className="min-h-screen bg-slate-100 p-6 md:p-12 font-sans text-slate-800">
+        <div className="max-w-6xl mx-auto">
+          
+          {/* Header Portal */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between mb-12 gap-6 bg-white p-8 rounded-[2rem] shadow-sm border border-slate-200">
+            <div className="flex items-center space-x-5">
+              <div className="bg-indigo-600 p-4 rounded-2xl text-white shadow-lg shadow-indigo-200">
+                <GraduationCap size={40} />
+              </div>
+              <div>
+                <h1 className="text-3xl md:text-4xl font-black tracking-tight text-slate-900">{t.portalTitle}</h1>
+                <p className="text-slate-500 font-medium mt-1">{t.portalSub}</p>
+              </div>
+            </div>
+            
+            <div className="flex flex-col sm:flex-row items-center gap-4">
+              <div className="bg-slate-50 p-2 rounded-2xl flex space-x-2 border border-slate-200">
+                <input 
+                  type="text" 
+                  placeholder={t.newClassMsg} 
+                  className="px-4 py-2 bg-transparent outline-none font-bold text-sm w-40 md:w-56"
+                  value={newClassName}
+                  onChange={(e) => setNewClassName(e.target.value)}
+                  onKeyPress={(e) => e.key === 'Enter' && handleAddClass()}
+                />
+                <button 
+                  onClick={handleAddClass}
+                  className="bg-indigo-600 text-white px-5 py-2.5 rounded-xl font-bold text-sm hover:bg-indigo-700 transition-colors flex items-center shadow-sm"
+                >
+                  <Plus size={18} className="md:mr-1" />
+                  <span className="hidden sm:inline">{t.addBtn}</span>
+                </button>
+              </div>
+              <button onClick={handleLogout} className="text-rose-500 hover:bg-rose-50 px-4 py-3 rounded-xl font-bold flex items-center space-x-2 transition-colors border border-rose-100 bg-white">
+                <LogOut size={18}/> <span className="hidden sm:inline">{t.logout}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* List Kelas */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+            {classes.map((cls) => (
+              <div 
+                key={cls.id}
+                onClick={() => handleEnterClass(cls)}
+                className="group bg-white p-8 rounded-[2rem] border border-slate-200 shadow-sm hover:shadow-xl hover:border-indigo-300 transition-all cursor-pointer relative flex flex-col"
+              >
+                <div className="w-16 h-16 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center mb-6 font-black text-2xl group-hover:bg-indigo-600 group-hover:text-white transition-colors shadow-sm">
+                  {cls.name}
+                </div>
+                
+                <h3 className="text-2xl font-black text-slate-900 mb-1">{cls.name}</h3>
+                <p className="text-sm text-slate-500 font-medium mb-6 flex items-center"><LayoutGrid size={14} className="mr-2"/> {cls.room}</p>
+                
+                <div className="flex gap-2 mb-8">
+                  <span className="text-[10px] bg-slate-100 px-3 py-1.5 rounded-lg font-black text-slate-600 uppercase tracking-widest">{allStudents[cls.id]?.length || 0} {t.students}</span>
+                  <span className="text-[10px] bg-indigo-50 px-3 py-1.5 rounded-lg font-black text-indigo-700 uppercase tracking-widest">{allSubjects[cls.id]?.length || 0} {t.subjects}</span>
+                </div>
+                
+                <div className="mt-auto flex items-center justify-between pt-4 border-t border-slate-100">
+                  <div className="flex items-center space-x-2 text-indigo-600 font-bold text-sm group-hover:translate-x-2 transition-transform">
+                    <span>{t.openClass}</span>
+                    <ArrowRight size={16} />
+                  </div>
+                  <button onClick={(e) => handleDeleteClass(cls.id, e)} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-colors">
+                    <Trash2 size={18} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        
+        {notification && (
+          <div className="fixed bottom-10 right-10 bg-slate-900 text-white px-6 py-4 rounded-2xl shadow-2xl font-bold flex items-center space-x-3 z-50 animate-in slide-in-from-bottom-4">
+            <CheckCircle2 size={20} className="text-emerald-400" />
+            <span>{notification}</span>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // --- DASHBOARD KELAS ---
+  return (
+    <div className="flex h-screen bg-slate-50 overflow-hidden font-sans text-slate-800">
+      
+      {/* Overlay untuk mobile sidebar */}
+      {isSidebarOpen && (
+        <div className="fixed inset-0 bg-slate-900/50 z-40 lg:hidden backdrop-blur-sm" onClick={() => setIsSidebarOpen(false)} />
+      )}
+
+      {/* SIDEBAR */}
+      <aside className={`fixed inset-y-0 left-0 z-50 w-72 bg-slate-900 border-r border-slate-800 flex flex-col p-6 transition-transform duration-300 shadow-2xl lg:shadow-none lg:relative lg:translate-x-0 ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+        <div className="mb-8 px-2">
+          <button onClick={() => setSelectedClassId(null)} className="flex items-center space-x-2 text-slate-400 hover:text-white font-bold text-xs uppercase tracking-widest mb-8 transition-colors">
+            <ChevronLeft size={16} />
+            <span>{t.backToPortal}</span>
+          </button>
+          <div className="flex items-center space-x-4">
+            <div className="bg-indigo-500 p-3 rounded-2xl text-white shadow-md">
+              <LayoutDashboard size={24} />
+            </div>
+            <div>
+              <h1 className="text-2xl font-black text-white leading-none mb-1">{currentClass.name}</h1>
+              <p className="text-[10px] font-bold text-indigo-300 uppercase tracking-widest truncate w-32">{currentClass.room}</p>
+            </div>
+          </div>
+        </div>
+
+        <nav className="flex-1 space-y-1.5 overflow-y-auto pr-2 custom-scrollbar">
+          {[
+            { id: 'dashboard', icon: LayoutGrid, label: t.dashboard },
+            { id: 'schedule', icon: CalendarDays, label: t.schedule },
+            { id: 'subjects', icon: BookMarked, label: t.materials },
+            { id: 'attendance', icon: ClipboardCheck, label: t.attendance },
+            { id: 'students', icon: Users, label: t.studentList },
+            { id: 'teamgen', icon: Shuffle, label: t.teamGen },
+          ].map(item => (
+            <button
+              key={item.id}
+              onClick={() => { setActiveTab(item.id); setIsSidebarOpen(false); if(item.id !== 'subjects') setActiveSubjectDetail(null); }}
+              className={`w-full flex items-center space-x-3 px-4 py-3.5 rounded-2xl font-bold text-sm transition-all ${
+                activeTab === item.id || (item.id === 'subjects' && activeSubjectDetail)
+                  ? 'bg-indigo-600 text-white shadow-lg' 
+                  : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+              }`}
+            >
+              <item.icon size={20} />
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="mt-auto pt-4 border-t border-slate-800">
+           <button
+              onClick={() => { setActiveTab('settings'); setIsSidebarOpen(false); setActiveSubjectDetail(null); }}
+              className={`w-full flex items-center space-x-3 px-4 py-3.5 rounded-2xl font-bold text-sm transition-all ${
+                activeTab === 'settings' ? 'bg-slate-700 text-white' : 'text-slate-400 hover:bg-slate-800'
+              }`}
+            >
+              <Settings size={20} />
+              <span>{t.settings}</span>
+            </button>
+        </div>
+      </aside>
+
+      {/* MAIN CONTENT */}
+      <main className="flex-1 flex flex-col overflow-hidden relative">
+        <header className="bg-white border-b border-slate-200 px-8 py-5 flex justify-between items-center z-30 sticky top-0">
+          <div className="flex items-center space-x-4">
+            <button className="lg:hidden p-2 bg-slate-100 rounded-xl text-slate-600" onClick={() => setIsSidebarOpen(true)}>
+              <Menu size={20} />
+            </button>
+            <h2 className="text-2xl font-black text-slate-900 tracking-tight flex items-center">
+              {activeTab === 'subjects' && activeSubjectDetail ? (
+                 <>
+                   <span className="text-slate-400 cursor-pointer hover:text-indigo-600 transition-colors" onClick={() => setActiveSubjectDetail(null)}>{t.subjects}</span>
+                   <ChevronLeft size={20} className="mx-2 text-slate-300" />
+                   <span className="text-indigo-600">{activeSubjectDetail}</span>
+                 </>
+              ) : (
+                translations[lang][activeTab === 'teamgen' ? 'teamGen' : activeTab === 'subjects' ? 'materials' : activeTab] || activeTab.toUpperCase()
+              )}
+            </h2>
+          </div>
+          <div className="hidden sm:flex items-center space-x-3 bg-slate-50 px-4 py-2 rounded-xl border border-slate-200">
+             <Clock size={16} className="text-slate-500" />
+             <span className="text-xs font-bold text-slate-600 tracking-widest uppercase">{new Date().toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+          </div>
+        </header>
+
+        <div className="flex-1 overflow-y-auto p-4 md:p-8 space-y-6 bg-slate-50">
+          
+          {/* TAB RINGKASAN */}
+          {activeTab === 'dashboard' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="bg-white p-8 rounded-[2rem] border border-slate-200 shadow-sm flex flex-col justify-between">
+                  <div className="flex justify-between items-start mb-4">
+                    <div className="p-3 bg-blue-50 text-blue-600 rounded-2xl"><Users size={24}/></div>
+                  </div>
+                  <div>
+                    <h4 className="text-4xl font-black text-slate-900 mb-1">{currentStudents.length}</h4>
+                    <p className="text-sm font-bold text-slate-500">{t.totalStudents}</p>
+                  </div>
+                </div>
+
+                <div className="bg-white p-8 rounded-[2rem] border border-slate-200 shadow-sm flex flex-col justify-between">
+                  <div className="flex justify-between items-start mb-4">
+                    <div className="p-3 bg-purple-50 text-purple-600 rounded-2xl"><BookMarked size={24}/></div>
+                  </div>
+                  <div>
+                    <h4 className="text-4xl font-black text-slate-900 mb-1">{currentSubjects.length}</h4>
+                    <p className="text-sm font-bold text-slate-500">{t.activeSubjects}</p>
+                  </div>
+                </div>
+
+                <div className="bg-indigo-600 p-8 rounded-[2rem] text-white shadow-lg flex flex-col justify-between relative overflow-hidden">
+                  <div className="absolute right-0 bottom-0 opacity-10 translate-x-4 translate-y-4"><GraduationCap size={120} /></div>
+                  <div className="relative z-10">
+                    <div className="p-3 bg-white/20 backdrop-blur inline-block rounded-2xl mb-4"><CheckCircle2 size={24}/></div>
+                    <h4 className="text-4xl font-black mb-1">{attendanceStats.hadir}</h4>
+                    <p className="text-sm font-bold text-indigo-100">{t.presentToday}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white p-8 rounded-[2rem] border border-slate-200 shadow-sm">
+                <h3 className="font-black text-lg mb-4 text-slate-900 flex items-center"><CalendarDays className="mr-2 text-indigo-600" size={20}/> {t.quickAgenda}</h3>
+                <p className="text-slate-500 font-medium text-sm bg-slate-50 p-4 rounded-xl border border-slate-100">Cek tab <strong>{t.schedule}</strong> untuk melihat jadwal mingguan lengkap.</p>
+              </div>
+            </div>
+          )}
+
+          {/* TAB JADWAL MENGAJAR (EDITABLE ROWS) */}
+          {activeTab === 'schedule' && (
+            <div className="bg-white rounded-[2rem] border border-slate-200 shadow-sm overflow-hidden p-6 md:p-8 flex flex-col h-full min-h-[600px]">
+              <div className="mb-6 flex justify-between items-end">
+                <div>
+                  <h3 className="font-black text-2xl text-slate-900 mb-2">{t.schedule}</h3>
+                  <p className="text-slate-500 font-medium text-sm">{t.scheduleDesc}</p>
+                </div>
+              </div>
+              
+              <div className="flex-1 overflow-auto border border-slate-200 rounded-2xl">
+                <table className="w-full text-left border-collapse min-w-[800px]">
+                  <thead className="bg-slate-100 sticky top-0 z-20">
+                    <tr>
+                      <th className="px-6 py-4 text-xs font-black text-slate-500 uppercase tracking-widest border-b border-r border-slate-200 w-40 bg-slate-100 sticky left-0 z-30">{t.time}</th>
+                      {t.days.map(day => (
+                        <th key={day} className="px-6 py-4 text-xs font-black text-indigo-700 uppercase tracking-widest border-b border-slate-200 text-center w-48">
+                          {day}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {currentTimeslots.map((slot) => {
+                      return (
+                        <tr key={slot.id} className="hover:bg-slate-50 transition-colors group">
+                          <td className="px-4 py-4 border-b border-r border-slate-200 bg-white sticky left-0 z-10">
+                            <div className="flex items-center justify-between space-x-2">
+                              <input 
+                                type="text"
+                                className="w-full bg-transparent border-b border-dashed border-slate-300 font-bold text-slate-600 text-xs text-center outline-none focus:border-indigo-500 focus:text-indigo-600 transition-colors"
+                                value={slot.label}
+                                onChange={(e) => handleTimeslotChange(slot.id, e.target.value)}
+                              />
+                              <button onClick={() => handleRemoveTimeslot(slot.id)} className="text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <X size={14}/>
+                              </button>
+                            </div>
+                          </td>
+                          {t.days.map(day => {
+                            const key = `${selectedClassId}-sch-${slot.id}-${day}`;
+                            return (
+                              <td key={day} className="border-b border-r border-slate-200 p-0 relative h-16">
+                                <textarea 
+                                  className="absolute inset-0 w-full h-full resize-none border-none bg-transparent p-3 text-sm font-bold text-slate-700 outline-none focus:bg-indigo-50/50 focus:ring-inset focus:ring-2 focus:ring-indigo-300 transition-all text-center leading-tight"
+                                  placeholder="-"
+                                  value={schedule[key] || ''}
+                                  onChange={(e) => handleScheduleChange(slot.id, day, e.target.value)}
+                                />
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mt-4 flex justify-start">
+                 <button onClick={handleAddTimeslot} className="bg-slate-100 text-slate-600 hover:bg-slate-200 px-4 py-2 rounded-xl text-sm font-bold flex items-center space-x-2 transition-colors">
+                   <Plus size={16} />
+                   <span>{t.addTimeRow}</span>
+                 </button>
+              </div>
+            </div>
+          )}
+
+          {/* TAB MATA PELAJARAN (OVERVIEW) */}
+          {activeTab === 'subjects' && !activeSubjectDetail && (
+            <div className="space-y-6">
+              <div className="bg-white p-6 md:p-8 rounded-[2rem] border border-slate-200 shadow-sm flex flex-col md:flex-row gap-4 items-center justify-between">
+                <div>
+                  <h3 className="font-black text-xl text-slate-900">{t.activeSubjects}</h3>
+                </div>
+                <div className="flex w-full md:w-auto bg-slate-50 p-1.5 rounded-2xl border border-slate-200 focus-within:ring-2 ring-indigo-200 transition-all">
+                  <input 
+                    type="text" 
+                    className="flex-1 bg-transparent border-none px-4 py-2 font-bold text-sm outline-none w-full md:w-48"
+                    placeholder={t.subjectName}
+                    value={newSubjectName}
+                    onChange={(e) => setNewSubjectName(e.target.value)}
+                    onKeyPress={(e) => e.key === 'Enter' && handleAddSubject()}
+                  />
+                  <button onClick={handleAddSubject} className="bg-indigo-600 text-white px-4 py-2 rounded-xl font-bold text-sm hover:bg-indigo-700 flex items-center justify-center">
+                    <Plus size={18} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                {currentSubjects.map(sub => (
+                  <div 
+                    key={sub} 
+                    onClick={() => setActiveSubjectDetail(sub)}
+                    className="group bg-white p-6 rounded-[2rem] border border-slate-200 shadow-sm hover:shadow-lg hover:border-indigo-300 transition-all cursor-pointer relative flex flex-col h-48"
+                  >
+                    <div className="flex justify-between items-start z-10">
+                      <div className="p-3 bg-indigo-50 text-indigo-600 rounded-2xl group-hover:scale-110 group-hover:bg-indigo-600 group-hover:text-white transition-all">
+                        <BookOpen size={24} />
+                      </div>
+                      <button onClick={(e) => handleDeleteSubject(sub, e)} className="p-2 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition-colors">
+                        <Trash2 size={16}/>
+                      </button>
+                    </div>
+                    <div className="mt-auto z-10">
+                      <h4 className="font-black text-xl text-slate-900 mb-1">{sub}</h4>
+                      <p className="text-xs font-bold text-indigo-600 flex items-center"><PenTool size={12} className="mr-1"/> {t.openJournal}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* DETAIL MATA PELAJARAN (NOTES, MATERIALS(LOCAL FILE), & SCORES) */}
+          {activeTab === 'subjects' && activeSubjectDetail && (
+            <div className="space-y-6">
+              
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Jurnal */}
+                <div className="bg-white rounded-[2rem] border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+                  <div className="p-6 md:p-8 border-b border-slate-100 flex items-center space-x-3 bg-slate-50/50">
+                    <div className="p-2 bg-indigo-100 text-indigo-700 rounded-xl"><StickyNote size={20}/></div>
+                    <h3 className="font-black text-xl text-slate-900">{t.journal}</h3>
+                  </div>
+                  <div className="flex-1 p-6 md:p-8">
+                    <textarea 
+                      className="w-full h-full min-h-[200px] bg-slate-50 border border-slate-200 rounded-2xl p-6 text-slate-700 font-medium leading-relaxed outline-none focus:ring-2 focus:ring-indigo-200 resize-none shadow-sm"
+                      placeholder="..."
+                      value={subjectNotes[`${selectedClassId}-${activeSubjectDetail}`] || ''}
+                      onChange={(e) => handleNoteChange(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {/* Bahan Ajar (LOCAL FILE UPLOAD) */}
+                <div className="bg-white rounded-[2rem] border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+                  <div className="p-6 md:p-8 border-b border-slate-100 flex items-center space-x-3 bg-slate-50/50">
+                    <div className="p-2 bg-purple-100 text-purple-700 rounded-xl"><FileText size={20}/></div>
+                    <h3 className="font-black text-xl text-slate-900">{t.materialsDocs}</h3>
+                  </div>
+                  
+                  <div className="p-6 md:p-8 border-b border-slate-100">
+                    <div className="space-y-4">
+                      <div className="flex items-center space-x-3">
+                         <button 
+                            onClick={() => fileInputRef.current.click()}
+                            className="flex-1 border-2 border-dashed border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold py-3 rounded-xl transition-colors flex items-center justify-center space-x-2"
+                         >
+                            <UploadCloud size={20} />
+                            <span>{t.uploadFile}</span>
+                         </button>
+                         <input 
+                            type="file" 
+                            ref={fileInputRef} 
+                            className="hidden" 
+                            onChange={handleFileChange}
+                         />
+                      </div>
+                      
+                      {selectedFile && (
+                        <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center justify-between">
+                           <span className="text-sm font-bold text-slate-700 truncate">{selectedFile.name}</span>
+                           <button onClick={() => setSelectedFile(null)} className="text-slate-400 hover:text-red-500"><X size={16}/></button>
+                        </div>
+                      )}
+
+                      <div className="flex space-x-2">
+                        <input 
+                          type="text" placeholder="Judul / Keterangan File..." 
+                          className="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-2 font-bold text-sm outline-none focus:border-indigo-400"
+                          value={matTitle} onChange={(e) => setMatTitle(e.target.value)}
+                        />
+                        <button onClick={handleAddMaterial} className="bg-indigo-600 text-white px-5 py-2 rounded-xl font-bold hover:bg-indigo-700 transition-colors">
+                          {t.uploadBtn}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex-1 p-6 md:p-8 overflow-y-auto max-h-[300px]">
+                    <div className="space-y-3">
+                      {currentMaterials.map(mat => {
+                        const icon = mat.type === 'video' ? <MonitorPlay size={18} className="text-rose-500" /> :
+                                     mat.type === 'doc' ? <FileText size={18} className="text-blue-500" /> :
+                                     <LinkIcon size={18} className="text-slate-500" />;
+                        return (
+                          <div key={mat.id} className="group flex items-center justify-between bg-white border border-slate-200 p-4 rounded-2xl hover:shadow-md transition-all">
+                            <div className="flex items-center space-x-4 overflow-hidden">
+                              <div className="p-2 bg-slate-50 rounded-lg border border-slate-100">{icon}</div>
+                              <div className="truncate">
+                                <p className="font-bold text-slate-800 text-sm truncate">{mat.title}</p>
+                                <a href={mat.url} target="_blank" rel="noreferrer" className="text-[10px] font-medium text-indigo-500 truncate mt-0.5 hover:underline">
+                                  {mat.fileName || 'Buka File'}
+                                </a>
+                              </div>
+                            </div>
+                            <button onClick={() => handleDeleteMaterial(mat.id)} className="opacity-0 group-hover:opacity-100 p-2 text-slate-300 hover:text-red-500 transition-all">
+                              <Trash2 size={16}/>
+                            </button>
+                          </div>
+                        );
+                      })}
+                      {currentMaterials.length === 0 && (
+                         <div className="text-center text-slate-400 font-bold text-sm py-8 uppercase tracking-widest">{t.emptyDB}</div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Tabel Nilai (EDITABLE COLUMNS) */}
+              <div className="bg-white rounded-[2rem] border border-slate-200 shadow-sm overflow-hidden">
+                <div className="p-6 md:p-8 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-50/50">
+                   <div className="flex items-center space-x-3">
+                     <div className="p-2 bg-emerald-100 text-emerald-700 rounded-xl"><Trophy size={20}/></div>
+                     <h3 className="font-black text-xl text-slate-900">{t.grades}</h3>
+                   </div>
+                   <button onClick={handleAddGradeCat} className="bg-white border border-slate-200 text-slate-600 px-4 py-2 rounded-xl text-xs font-bold hover:bg-slate-100 transition-colors flex items-center space-x-2">
+                     <Plus size={14}/><span>{t.addColumn}</span>
+                   </button>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse min-w-[800px]">
+                    <thead className="bg-white border-b border-slate-200">
+                      <tr>
+                        <th className="px-6 py-4 text-[10px] font-black text-slate-500 uppercase tracking-widest sticky left-0 bg-white z-10 w-48 shadow-[1px_0_0_0_#e2e8f0]">NAMA SISWA</th>
+                        {currentGradeCats.map(cat => (
+                          <th key={cat.id} className="px-2 py-4 border-r border-slate-100 text-center min-w-[120px] group">
+                            <div className="flex items-center justify-center space-x-1">
+                              <input 
+                                type="text"
+                                className="w-full bg-transparent border-b border-dashed border-indigo-200 text-center text-[10px] font-black text-indigo-600 uppercase tracking-widest outline-none focus:border-indigo-600 transition-colors"
+                                value={cat.label}
+                                onChange={(e) => handleGradeCatChange(cat.id, e.target.value)}
+                              />
+                              <button onClick={() => handleRemoveGradeCat(cat.id)} className="text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"><X size={14}/></button>
+                            </div>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {currentStudents.map(s => (
+                        <tr key={s.id} className="hover:bg-slate-50 transition-colors">
+                          <td className="px-6 py-4 font-bold text-slate-800 sticky left-0 bg-white shadow-[1px_0_0_0_#e2e8f0] truncate max-w-[12rem]">{s.name}</td>
+                          {currentGradeCats.map(cat => (
+                            <td key={cat.id} className="px-2 py-3 text-center border-r border-slate-50">
+                              <input 
+                                type="text" 
+                                placeholder="-" 
+                                className="w-full bg-slate-50 border border-slate-200 focus:bg-white rounded-xl py-2 text-center font-bold text-slate-800 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 transition-all"
+                                value={getScore(s.id, cat.id)}
+                                onChange={(e) => handleScoreChange(s.id, cat.id, e.target.value)}
+                              />
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                      {currentStudents.length === 0 && (
+                        <tr>
+                          <td colSpan={currentGradeCats.length + 1} className="p-8 text-center text-slate-400 font-bold text-sm">
+                             {t.emptyDB}
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB ABSENSI */}
+          {activeTab === 'attendance' && (
+            <div className="space-y-6">
+              <div className="bg-white p-6 md:p-8 rounded-[2rem] border border-slate-200 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                <div>
+                  <h3 className="font-black text-xl text-slate-900 mb-1">{t.dailyAttendance}</h3>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-4 items-center">
+                  <div className="flex items-center space-x-3 bg-slate-50 px-5 py-3 rounded-2xl border border-slate-200">
+                    <CalendarIcon size={20} className="text-indigo-600" />
+                    <input 
+                      type="date" 
+                      className="bg-transparent font-black text-slate-800 outline-none cursor-pointer"
+                      value={selectedDate}
+                      onChange={(e) => setSelectedDate(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex space-x-2 bg-slate-50 p-1.5 rounded-2xl border border-slate-200">
+                    <div className="px-4 py-2 bg-white text-emerald-700 rounded-xl flex items-center space-x-2 shadow-sm border border-slate-100"><span className="text-xs font-black">{attendanceStats.hadir} H</span></div>
+                    <div className="px-4 py-2 bg-white text-amber-600 rounded-xl flex items-center space-x-2 shadow-sm border border-slate-100"><span className="text-xs font-black">{attendanceStats.izin} I/S</span></div>
+                    <div className="px-4 py-2 bg-white text-rose-600 rounded-xl flex items-center space-x-2 shadow-sm border border-slate-100"><span className="text-xs font-black">{attendanceStats.alpa} A</span></div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-[2rem] border border-slate-200 shadow-sm overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left min-w-[600px]">
+                    <thead className="bg-slate-50 border-b border-slate-200">
+                      <tr>
+                        <th className="px-8 py-5 text-[10px] font-black text-slate-500 uppercase tracking-widest">NAMA SISWA</th>
+                        <th className="px-8 py-5 text-[10px] font-black text-slate-500 uppercase tracking-widest text-center">STATUS</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {currentStudents.map(s => {
+                        const status = getAttendanceStatus(s.id);
+                        return (
+                          <tr key={s.id} className="hover:bg-slate-50 transition-colors">
+                            <td className="px-8 py-4 font-bold text-slate-800">{s.name}</td>
+                            <td className="px-8 py-4">
+                              <div className="flex justify-center space-x-1 sm:space-x-2">
+                                {[
+                                  { id: 'Hadir', color: 'bg-emerald-600', text: 'text-emerald-700', bg: 'bg-emerald-50' },
+                                  { id: 'Izin', color: 'bg-amber-500', text: 'text-amber-700', bg: 'bg-amber-50' },
+                                  { id: 'Sakit', color: 'bg-sky-500', text: 'text-sky-700', bg: 'bg-sky-50' },
+                                  { id: 'Alpa', color: 'bg-rose-600', text: 'text-rose-700', bg: 'bg-rose-50' }
+                                ].map(type => (
+                                  <button 
+                                    key={type.id}
+                                    onClick={() => handleSetAttendance(s.id, type.id)}
+                                    className={`px-3 sm:px-5 py-2 rounded-xl text-xs font-black transition-all border border-transparent ${status === type.id ? `${type.color} text-white shadow-md` : `${type.bg} ${type.text} hover:border-slate-300 opacity-80 hover:opacity-100`}`}
+                                  >
+                                    {type.id}
+                                  </button>
+                                ))}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB SISWA */}
+          {activeTab === 'students' && (
+            <div className="space-y-6">
+              <div className="bg-indigo-900 p-8 md:p-10 rounded-[2.5rem] text-white shadow-xl relative overflow-hidden">
+                <div className="absolute right-0 top-0 w-64 h-64 bg-indigo-600 rounded-full blur-3xl opacity-50 translate-x-1/2 -translate-y-1/4"></div>
+                <div className="relative z-10">
+                  <h3 className="font-black text-2xl mb-6">{t.addStudent}</h3>
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    <input 
+                      type="text" 
+                      className="flex-1 bg-indigo-950/50 border border-indigo-700 rounded-2xl px-6 py-4 font-bold outline-none focus:bg-indigo-950 focus:border-indigo-400 transition-all text-white"
+                      placeholder={t.studentName}
+                      value={newStudentName}
+                      onChange={(e) => setNewStudentName(e.target.value)}
+                      onKeyPress={(e) => e.key === 'Enter' && handleAddStudent()}
+                    />
+                    <button onClick={handleAddStudent} className="bg-white text-indigo-900 px-8 py-4 rounded-2xl font-black hover:bg-indigo-50 transition-all flex items-center justify-center space-x-2">
+                      <UserPlus size={20} />
+                      <span>{t.saveData}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+              
+              <div className="bg-white rounded-[2rem] border border-slate-200 overflow-hidden shadow-sm">
+                <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                  <h4 className="font-black text-slate-800 uppercase tracking-widest text-xs">{t.studentDB}</h4>
+                  <span className="bg-slate-200 text-slate-700 px-3 py-1 rounded-lg text-xs font-black">{currentStudents.length} TOTAL</span>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {currentStudents.map(s => (
+                    <div key={s.id} className="px-8 py-5 flex items-center justify-between hover:bg-slate-50 transition-colors group">
+                      <span className="font-bold text-slate-800">{s.name}</span>
+                      <button onClick={() => handleDeleteStudent(s.id)} className="text-slate-300 hover:text-rose-500 hover:bg-rose-50 p-2 rounded-xl transition-colors"><Trash2 size={18}/></button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB TEAM GENERATOR */}
+          {activeTab === 'teamgen' && (
+            <div className="space-y-6">
+              <div className="bg-white p-8 md:p-10 rounded-[2.5rem] border border-slate-200 shadow-sm flex flex-col md:flex-row items-end gap-6">
+                <div className="flex-1 w-full">
+                  <label className="text-xs font-black text-slate-500 uppercase tracking-widest block mb-4">{t.teamSize}</label>
+                  <div className="flex items-center space-x-6">
+                    <button onClick={() => setTeamSize(Math.max(2, teamSize - 1))} className="w-14 h-14 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl flex items-center justify-center font-black text-xl transition-colors">-</button>
+                    <span className="text-5xl font-black text-indigo-600 w-12 text-center">{teamSize}</span>
+                    <button onClick={() => setTeamSize(teamSize + 1)} className="w-14 h-14 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl flex items-center justify-center font-black text-xl transition-colors">+</button>
+                  </div>
+                </div>
+                <button 
+                  onClick={handleGenerateTeams}
+                  className="w-full md:w-auto bg-indigo-600 text-white px-10 py-5 rounded-2xl font-black hover:bg-indigo-700 shadow-lg shadow-indigo-200 flex items-center justify-center space-x-3 transition-all transform active:scale-95"
+                >
+                  <Shuffle size={20} />
+                  <span>{t.generateTeam}</span>
+                </button>
+              </div>
+
+              {teams.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {teams.map((team, idx) => (
+                    <div key={idx} className="bg-white p-6 md:p-8 rounded-[2rem] border border-slate-200 shadow-sm relative overflow-hidden">
+                      <h4 className="text-indigo-600 font-black mb-6 flex items-center space-x-3 border-b border-slate-100 pb-4 relative z-10">
+                        <span className="bg-indigo-50 w-10 h-10 rounded-xl flex items-center justify-center text-sm">#{idx + 1}</span>
+                        <span className="text-xl">Tim {idx + 1}</span>
+                      </h4>
+                      <ul className="space-y-3 relative z-10">
+                        {team.map(m => (
+                          <li key={m.id} className="font-bold text-slate-700 flex items-center space-x-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                            <span>{m.name}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB PENGATURAN */}
+          {activeTab === 'settings' && (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+              <div className="lg:col-span-2 space-y-6">
+                
+                {/* Setting Bahasa */}
+                <div className="bg-white p-8 rounded-[2rem] border border-slate-200 shadow-sm">
+                   <div className="flex items-center space-x-4 mb-6">
+                    <div className="p-3 bg-blue-50 text-blue-600 rounded-2xl"><Globe size={24} /></div>
+                    <h3 className="text-2xl font-black text-slate-900">{t.language}</h3>
+                  </div>
+                  <div className="flex space-x-4">
+                     <button onClick={() => setLang('id')} className={`flex-1 py-4 rounded-2xl font-black border-2 transition-all ${lang === 'id' ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-500 hover:border-slate-300'}`}>Bahasa Indonesia</button>
+                     <button onClick={() => setLang('en')} className={`flex-1 py-4 rounded-2xl font-black border-2 transition-all ${lang === 'en' ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-500 hover:border-slate-300'}`}>English</button>
+                  </div>
+                </div>
+
+                <div className="bg-white p-8 rounded-[2rem] border border-slate-200 shadow-sm">
+                  <div className="flex items-center space-x-4 mb-8">
+                    <div className="p-3 bg-indigo-50 text-indigo-600 rounded-2xl"><Settings size={24} /></div>
+                    <h3 className="text-2xl font-black text-slate-900">{t.classInfo}</h3>
+                  </div>
+                  
+                  <div className="space-y-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Nama Kelas</label>
+                        <input type="text" className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-6 py-4 font-bold text-slate-800 focus:bg-white focus:border-indigo-400 outline-none transition-all" value={editClassName} onChange={(e) => setEditClassName(e.target.value)} />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">{t.room}</label>
+                        <input type="text" className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-6 py-4 font-bold text-slate-800 focus:bg-white focus:border-indigo-400 outline-none transition-all" value={editRoomName} onChange={(e) => setEditRoomName(e.target.value)} />
+                      </div>
+                    </div>
+                    
+                    <div className="pt-6 border-t border-slate-100 flex justify-end">
+                      <button onClick={handleSaveSettings} className="bg-indigo-600 text-white px-8 py-4 rounded-2xl font-black hover:bg-indigo-700 transition-all shadow-md flex items-center space-x-2">
+                        <Save size={18} /><span>{t.saveData}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-6">
+                 <div className="bg-rose-50 p-8 rounded-[2.5rem] border border-rose-200">
+                  <div className="flex items-center space-x-4 mb-4">
+                    <div className="p-3 bg-rose-100 text-rose-700 rounded-2xl"><AlertTriangle size={24} /></div>
+                    <h3 className="text-xl font-black text-rose-900">{t.dangerZone}</h3>
+                  </div>
+                  <button 
+                    onClick={() => {
+                       const updated = {...attendance};
+                       Object.keys(updated).forEach(k => { if(k.startsWith(`${selectedClassId}-`)) delete updated[k]; });
+                       setAttendance(updated);
+                       saveStateToDb({ attendance: updated });
+                       showToast("Absensi dibersihkan");
+                    }}
+                    className="w-full mt-6 bg-white border border-rose-300 text-rose-700 px-6 py-4 rounded-2xl font-black hover:bg-rose-600 hover:text-white transition-all shadow-sm"
+                  >
+                    {t.resetAtt}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+        </div>
+      </main>
+
+      {/* TOAST */}
+      {notification && (
+        <div className="fixed bottom-10 right-10 bg-slate-900 text-white px-6 py-4 rounded-2xl shadow-2xl font-bold z-[100] flex items-center space-x-3 animate-in slide-in-from-bottom-5">
+          <CheckCircle2 size={20} className="text-emerald-400" />
+          <span>{notification}</span>
+        </div>
+      )}
+    </div>
+  );
+}
